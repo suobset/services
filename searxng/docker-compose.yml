@@ -4,7 +4,7 @@ services:
     container_name: searxng
     restart: unless-stopped
     ports:
-      - "8888:8080"
+      - "${TAILSCALE_IP}:8888:8080"
     environment:
       SEARXNG_BASE_URL: "http://localhost:8888/"
     volumes:
