@@ -25,7 +25,7 @@ services:
     container_name: nextcloud
     restart: unless-stopped
     ports:
-      - "8092:80"
+      - "100.112.203.60:8092:80"
     environment:
       MYSQL_HOST: nextcloud-db
       MYSQL_DATABASE: nextcloud
