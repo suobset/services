@@ -35,7 +35,8 @@ Per-service notes and troubleshooting:
 - [forgejo.md](forgejo.md)
 - [uptime-kuma.md](uptime-kuma.md)
 - [desktop.md](desktop.md)
-- [immich.md](immich.md) — photo library, T7 migration, immich-go, iOS, upgrades
+- [immich.md](immich.md) — photo library, immich-go, iOS, upgrades
+- [backup.md](backup.md) — T7 backup disk, `omnidesk-backup`, monthly routine, restore (this server or a new one), troubleshooting
 
 SSH on the host listens on port 22; UFW only allows it from the tailnet. GNOME RDP listens on port 3389 for Guacamole. Do not publish application ports on `0.0.0.0`.
 
@@ -75,7 +76,11 @@ Pinned images (Forgejo `16`, Immich `v3.4.2`, Uptime Kuma `2`, Postgres/MariaDB 
 
 ## Backup (manual, occasional)
 
-There is no nightly job. The planned second copy is a 1 TB spinning disk (repurposed Time Machine HDD) that will be brought to the box and used as a general redundant disk, Immich first. Until that disk is set up, the only copies are on OmniDesk's internal NVMe.
+There is no nightly job. The backup disk is the 1 TB Samsung T7, serial `${BACKUP_DISK_SERIAL}`, ext4 labelled **`backup`**. It stays **unmounted** except while a backup runs and is not in `/etc/fstab`.
+
+**Monthly (manual): run `sudo omnidesk-backup`** on OmniDesk, or `ssh <omnidesk-host> sudo /usr/local/bin/omnidesk-backup` from elsewhere. It's non-interactive. Exit code `0` means OK, and the last line is `OMNIDESK-BACKUP OK …` or `OMNIDESK-BACKUP FAILED …`. The log is `/var/log/omnidesk-backup.log`.
+
+Today the script covers Immich only, following the official Immich backup guide: stop the server, dump the DB first, then rsync the whole `UPLOAD_LOCATION`, with no `--delete`. Full details, plus restore steps for a new server and for this one: **[backup.md](backup.md)**. Other stacks will be added to the same script later. Source: `scripts/omnidesk-backup` in git; install or update with `sudo install -m 755 scripts/omnidesk-backup /usr/local/bin/`. Until then, use the generic pattern below and write the output under `/mnt/backup/<service>/` while the disk is mounted (`sudo mount LABEL=backup /mnt/backup`, and `sudo umount /mnt/backup` when done).
 
 Generic pattern:
 
@@ -94,7 +99,7 @@ sudo tar -C /var/lib/docker/volumes -czf /path/to/<volume>-$(date +%F).tar.gz <v
 sudo tar -czf /path/to/searxng-config-$(date +%F).tar.gz -C ${HOST_HOME} .searxng
 ```
 
-Immich already writes database dumps under `/srv/immich/library/backups`. Details and the planned T7 / HDD flow: [immich.md](immich.md).
+Immich also writes its own daily database dumps under `/srv/immich/library/backups`, and `omnidesk-backup` copies those too.
 
 Do not copy `.env`, `config.php`, `user-mapping.xml`, or API keys into this git repo or into a chat.
 
@@ -165,7 +170,7 @@ sudo du -xh /srv ${HOST_HOME} --max-depth=2 2>/dev/null | sort -h | tail
 
 Do **not** run `docker system prune -a --volumes` unless you know you are only deleting unused images. Immich photos live under `/srv/immich`, not in a Docker volume (except the ML model cache).
 
-The internal NVMe is the `/` filesystem (`/dev/nvme0n1p2`, label `${ROOT_FS_LABEL}`). The Samsung T7, when plugged in, shows up as `/dev/sda` — always confirm serial `${BACKUP_DISK_SERIAL}` before writing to it. See [immich.md](immich.md).
+The internal NVMe is the `/` filesystem (`/dev/nvme0n1p2`, label `${ROOT_FS_LABEL}`). The Samsung T7 backup disk (ext4, label `backup`, unmounted between runs) usually shows up as `/dev/sda`. Always confirm serial `${BACKUP_DISK_SERIAL}` before writing to it. See [immich.md](immich.md).
 
 ### After a reboot
 
@@ -173,7 +178,7 @@ The internal NVMe is the `/` filesystem (`/dev/nvme0n1p2`, label `${ROOT_FS_LABE
 2. `docker ps` — stacks use `restart: unless-stopped` or `always`, so they should come back on their own.
 3. If something is missing, `cd ~/.services/<service> && docker compose up -d`.
 4. Open http://${TAILSCALE_DNS_NAME}:8000 and click through, or use Uptime Kuma on :3001.
-5. If Immich is down and the T7 is supposed to be mounted, do not start it against an empty `/srv/immich/library`. See [immich.md](immich.md).
+5. Immich's library is on the NVMe and doesn't depend on the T7. If Immich refuses to start because `.immich` markers are missing, don't create fake markers. See [immich.md](immich.md).
 
 ### I broke a compose file
 
