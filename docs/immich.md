@@ -9,13 +9,14 @@ Photo backup and library (Google Photos replacement). Four containers: `immich_s
 - **Pinned version:** `IMMICH_VERSION=v3.4.2` (set in `.env`; interpolate `${IMMICH_VERSION:-release}` in compose)
 - **Images:** `ghcr.io/immich-app/immich-server:v3.4.2`, `ghcr.io/immich-app/immich-machine-learning:v3.4.2`, plus digest-pinned Immich Postgres and Valkey (see compose)
 - **Library (photos, thumbs, encoded video, official DB dumps):** `/srv/immich/library` (`UPLOAD_LOCATION`)
-- **Database data dir:** `/srv/immich/postgres` (`DB_DATA_LOCATION`) — stays on the internal NVMe even after the library moves to the T7
+- **Database data dir:** `/srv/immich/postgres` (`DB_DATA_LOCATION`) on the internal NVMe
+- **Backup:** `sudo omnidesk-backup` to the T7 (label `backup`), manual, about monthly. See [backup.md](backup.md).
 - **ML models:** Docker volume `immich_model-cache`
 - **Timezone:** `America/New_York`
 - **immich-go:** `~/.local/bin/immich-go` (v0.32.0), already on `PATH` for login shells
-- **`tailscale serve` / HTTPS:** not configured yet. The app talks HTTP on :2283 over the tailnet.
+- **Transport:** plain HTTP on :2283, tailnet only, by design (decided 29 Nov 2026). There is no `tailscale serve` or HTTPS, and none is planned. Tailscale encrypts the traffic end to end (WireGuard).
 
-Immich is **not** a special "external drive" product. It stores files in whatever directory `UPLOAD_LOCATION` points at. "External Libraries" in the Immich UI is a different, read-only feature for indexing folders in place; that is not how the T7 will be used.
+Immich is **not** a special "external drive" product. It stores files in whatever directory `UPLOAD_LOCATION` points at. "External Libraries" in the Immich UI is a different, read-only feature for indexing folders in place; that is not used here.
 
 ## Layout
 
@@ -27,7 +28,7 @@ Immich is **not** a special "external drive" product. It stores files in whateve
   example.env                     # upstream example (host only; may exist)
 
 /srv/immich/
-  library/                        # UPLOAD_LOCATION, currently on the internal NVMe
+  library/                        # UPLOAD_LOCATION, internal NVMe
     upload/  thumbs/  encoded-video/  library/  profile/  backups/
     */.immich                     # marker files; do not delete
   postgres/                       # DB_DATA_LOCATION, always on the internal NVMe
@@ -83,76 +84,15 @@ If the new compose introduces hardware-acceleration `extends:` files, only add t
 
 Rollback: put `IMMICH_VERSION` back, restore the previous compose if the service definitions changed, `docker compose up -d`. If the new version already migrated the database, you may also need to restore `/srv/immich/postgres` and `library/backups` from the pre-upgrade copy — do that only after `docker compose stop`.
 
-## Backups
+## Storage decision
 
-Immich writes official PostgreSQL dumps under `/srv/immich/library/backups/` (you should see an `.immich` marker there even before the first dump). Keep those dumps **with** the library when you copy the tree.
+The library stays on the **internal NVMe** at `/srv/immich/library` (`UPLOAD_LOCATION`), and the database at `/srv/immich/postgres`. The Samsung T7 is **not** live storage. It is the backup disk (next section). It is not in `/etc/fstab` and is only mounted while a backup runs.
 
-Manual extra dump (safe to run while Immich is up, but prefer a quiet moment):
+(On 29 Nov 2026 the library was briefly moved to the T7 and moved straight back. The fstab line was removed; `/etc/fstab.bak-20261129-immich` is the pre-change copy and is identical to the current file.)
 
-```bash
-# Do not put the password on the command line:
-docker exec -t immich_postgres pg_dumpall -U postgres | gzip > "$HOME/immich-pg-dumpall-$(date +%F).sql.gz"
-```
+## Backups and restore
 
-The planned occasional backup to the repurposed Time Machine HDD (`omnidesk-backup`) is: mount that disk by label, pause Immich jobs, `rsync` the library (which includes `backups/`), and include a backup encryption key (the "yucca" key in that plan). That key and the HDD workflow are **not on the box yet**. When they are, store the key outside this git repo, mode `600`, and copy it with the library. The rsync should not delete files on the HDD that were deleted in Immich (no `--delete` unless you decide otherwise). Verify file counts and size, log the run, then unmount.
-
-Until that disk exists, do not delete the Google Photos library.
-
-## Planned T7 migration
-
-Goal: make the 1 TB Samsung T7 the primary **library** disk, with the database still on the internal NVMe.
-
-**Do not do this until the phone upload is finished and you have explicitly pinged to start.** The wipe of the T7 has already been confirmed for that moment. Re-check the serial immediately before any destructive command.
-
-Current hardware (as of 29 Nov 2026):
-
-| Disk | How to recognize it | Role |
-|---|---|---|
-| Internal NVMe | `/dev/nvme0n1`, serial `S7TANF2YB85407`, ext4 label `kubuntu_2604` | OS, `/srv/immich/postgres`, and (today) `/srv/immich/library` |
-| Samsung T7 | `/dev/sda`, serial **`S7MMNZ0L944433Y`**, 931.5G | Target library disk. Today it is a single **exFAT** partition (`/dev/sda1`, label `T7`, UUID `0E96-6C5A`) and is **not** mounted. That UUID will change after a wipe. |
-
-Planned shape, after the migration:
-
-1. Stop Immich: `cd ~/.services/immich && docker compose stop`
-2. Identify the disk again: `lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,UUID,SERIAL,MOUNTPOINT,MODEL` — **abort unless serial is `S7MMNZ0L944433Y`**.
-3. Copy `/srv/immich/library` to a temporary location **or** rsync it onto the T7 mounted at a temporary mountpoint (so you never format the only copy).
-4. Wipe and `mkfs.ext4` the T7 (only after the copy is verified). Label it clearly, e.g. `immich`.
-5. Mount by the **new** UUID at `/srv/immich/library` and add fstab with `nofail` so OmniDesk still boots if the drive is unplugged:
-
-```fstab
-UUID=<new-ext4-uuid>  /srv/immich/library  ext4  defaults,nofail,x-systemd.device-timeout=10s  0  2
-```
-
-6. Confirm the `.immich` marker files are present under `upload/`, `thumbs/`, `encoded-video/`, `library/`, `profile/`, and `backups/`.
-7. `docker compose up -d` and verify the UI, photo counts, and a test upload.
-8. Only then remove the temporary copy from the NVMe.
-
-`UPLOAD_LOCATION` can stay `/srv/immich/library`. `DB_DATA_LOCATION` stays `/srv/immich/postgres` on the NVMe. Network shares are not supported for the database.
-
-### What happens if the T7 is pulled
-
-- Photos already on the drive are fine. The database is on the NVMe, so Immich does not "forget" the library.
-- A file that was being written at the moment of the pull can be truncated. The phone (or a retry) should upload that one again.
-- ext4 journaling keeps the filesystem consistent; `nofail` means a reboot without the drive still gets you a login.
-- After a reboot without the drive, `/srv/immich/library` is an empty (or missing) mount point. Immich looks for the hidden `.immich` markers and **refuses to start** rather than writing a second library onto the NVMe. Leave it that way.
-- If Immich is still running when you pull the drive, the UI will fail to load thumbnails and new uploads will error. The phone keeps those photos and retries later.
-
-### Recover after plugging it back in
-
-The running containers will not see a mount that appeared after they started. Remount, then restart Immich:
-
-```bash
-lsblk -o NAME,SIZE,SERIAL,FSTYPE,UUID,LABEL,MOUNTPOINT
-# serial must be S7MMNZ0L944433Y
-sudo mount -a
-# or: sudo mount UUID=<t7-ext4-uuid> /srv/immich/library
-ls /srv/immich/library/*/.immich
-cd ~/.services/immich && docker compose restart
-docker compose ps
-curl -I http://100.112.203.60:2283
-```
-
-Do not "fix" a missing mount by pointing `UPLOAD_LOCATION` at a new empty directory. If you ever find a half-written library on the NVMe **and** one on the T7, stop the stack and compare; do not rsync in either direction until you know which tree is real.
+See **[backup.md](backup.md)**. It covers the T7 backup disk (label `backup`), `sudo omnidesk-backup` (the official Immich method: stop the server, DB dump first, then the whole `UPLOAD_LOCATION`), the monthly routine, verification, restoring to this server or to a brand-new one, and troubleshooting.
 
 ## immich-go (Google Takeout)
 
@@ -205,6 +145,14 @@ rm -rf ~/takeout-extract
 
 If the takeout is still downloading (for example under `~/Downloads/takeout-*.tgz` via Guacamole), wait until every part has a stable size and `tar -tzf` lists it cleanly before extracting.
 
+### Import log (29 Nov 2026)
+
+The Takeout `takeout-20261129T221216Z-1-001/002.tgz` (79.5 GB) was extracted to `/srv/takeout-staging` and imported with the flags `--sync-albums --include-archived --include-partner --include-unmatched --people-tag --takeout-tag --manage-burst=Stack --manage-raw-jpeg=StackCoverRaw --manage-heic-jpeg=StackCoverHeic --on-errors=continue`. Results:
+
+- 13,707 uploaded, 426 server assets upgraded to the Takeout original, 1,199 already on the server (phone uploads), 0 errors.
+- A second run uploaded 10 stragglers. A third run found 15,337 duplicates and 0 new.
+- The archives and the staging folder were deleted afterwards. Summaries are in `~/immich-import-2026-11-29/` on the host.
+
 ## iOS app backup
 
 The iOS app does **not** reliably back up with the screen locked or the app in the background.
@@ -212,15 +160,14 @@ The iOS app does **not** reliably back up with the screen locked or the app in t
 - A locked phone: uploads effectively stop.
 - Background App Refresh may trickle a few items; do not trust it for a first or large backup.
 - For a large run: plug the phone in, set **Auto-Lock** to **Never**, and leave Immich in the foreground until it finishes. Then restore Auto-Lock.
-- Server URL in the app: `http://omnidesk.tailb02e69.ts.net:2283` (HTTP, no HTTPS until `tailscale serve` is approved and configured).
+- Server URL in the app: `http://omnidesk.tailb02e69.ts.net:2283` (plain HTTP over the tailnet, intentionally).
 - Create the admin account in Safari first if the app only offers a login form.
-- After the T7 migration the URL stays the same; no app change is needed.
 
-## Exposure (UFW / tailnet / HTTPS)
+## Exposure (UFW / tailnet / HTTP only)
 
 - Compose bind: `100.112.203.60:2283:2283`. Confirm with `ss -lnt | grep 2283` — it must not say `0.0.0.0:2283`.
 - UFW does not have (and does not need) a dedicated 2283 rule; the bind is what keeps it tailnet-only. See [README.md](README.md).
-- `tailscale serve status` is currently `No serve config`. Turning on HTTPS is a separate, deliberate change (it would affect how the iOS app and landing links are written). Do not enable it as a side effect of troubleshooting.
+- Immich is **intentionally plain HTTP over the tailnet only** (decision 29 Nov 2026). `tailscale serve status` should say `No serve config`. Don't enable `tailscale serve` or HTTPS; the iOS app and the landing links use `http://…:2283`.
 
 ## Troubleshooting
 
@@ -235,11 +182,11 @@ curl -I http://100.112.203.60:2283
 df -h / /srv/immich /srv/immich/library
 ```
 
-**"Immich failed to start" / missing `.immich` markers.** The library path is empty, is the wrong disk, or the T7 is unplugged. Do not create fake marker files to bypass this. Fix the mount, then `docker compose up -d`. Markers live in each of `upload`, `thumbs`, `encoded-video`, `library`, `profile`, `backups`.
+**"Immich failed to start" / missing `.immich` markers.** The library path is empty or wrong (for example `UPLOAD_LOCATION` was changed in `.env`). Do not create fake marker files to bypass this. Fix the mount, then `docker compose up -d`. Markers live in each of `upload`, `thumbs`, `encoded-video`, `library`, `profile`, `backups`.
 
 **Postgres will not start.** Usually a permissions or crash issue under `/srv/immich/postgres`. The directory is mode `700`. Do not move the database to the T7 or to a network share. Logs: `docker compose logs --tail=150 database`.
 
-**Ran out of disk on the NVMe (before the T7 migration).** `df -h /` and `sudo du -xh /srv/immich /var/lib/docker --max-depth=2 | sort -h | tail`. The library is the large tree. Do not `docker system prune --volumes` as a first step (that will not free `/srv` anyway).
+**Ran out of disk on the NVMe.** `df -h /` and `sudo du -xh /srv/immich /var/lib/docker --max-depth=2 | sort -h | tail`. The library is the large tree. Do not `docker system prune --volumes` as a first step (that will not free `/srv` anyway).
 
 **Phone cannot connect.** Client must be on the tailnet. Recheck the URL (`http://`, port `2283`, MagicDNS name). From OmniDesk: `tailscale status --self` and `curl -I http://100.112.203.60:2283`. See also the general Tailscale section in [README.md](README.md).
 
@@ -249,4 +196,10 @@ df -h / /srv/immich /srv/immich/library
 
 **Machine learning / thumbnails stuck.** `docker compose logs --tail=100 immich-machine-learning` and check the Jobs page in the Immich admin UI. `docker compose restart immich-machine-learning` is safe; the model cache is the `immich_model-cache` volume.
 
-**After a host reboot Immich is down and the T7 was not plugged in.** Leave it down, plug the drive in, `sudo mount -a`, confirm markers, then `docker compose up -d`. See "Recover after plugging it back in."
+**`omnidesk-backup` failed.** See [backup.md › Troubleshooting](backup.md#troubleshooting). In short: read the `OMNIDESK-BACKUP FAILED` line and `sudo tail -n 60 /var/log/omnidesk-backup.log`. Common causes:
+
+- `no filesystem labelled 'backup'`: the disk isn't plugged in. Check `lsblk -o NAME,MODEL,SERIAL,LABEL`.
+- `mounted elsewhere`: the desktop auto-mounted it. Run `sudo umount` on it and rerun.
+- `not enough space`: the disk is full.
+
+The trap always restarts `immich_server`. If Immich is still down anyway, run `cd ~/.services/immich && docker compose up -d`. Rerunning is safe because rsync only copies what changed.

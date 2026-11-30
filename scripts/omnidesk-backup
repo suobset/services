@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# omnidesk-backup — manual, occasional backup of OmniDesk services to the
+# external disk labelled "backup" (currently the 1 TB Samsung T7).
+#
+# Installed at /usr/local/bin/omnidesk-backup. Source: scripts/omnidesk-backup in git.
+# Install/update:  sudo install -m 755 scripts/omnidesk-backup /usr/local/bin/
+# Full guide: docs/backup.md
+# Run:  sudo omnidesk-backup
+#
+# Follows the official Immich guide
+# (https://docs.immich.app/administration/backup-and-restore):
+#   * back up the database AND the whole UPLOAD_LOCATION (library, upload,
+#     profile, backups, plus thumbs and encoded-video),
+#   * stop immich-server while the backup is taken so DB and files stay in sync,
+#   * database first, files second.
+#
+# Steps:
+#   1. Mount LABEL=backup at /mnt/backup (the disk is NOT in fstab; it is only
+#      mounted while this script runs, and the EXIT trap unmounts it on success
+#      and on failure).
+#   2. Pre-pass: live rsync of UPLOAD_LOCATION (only to shorten downtime; the
+#      authoritative copy is step 5).
+#   3. Stop immich_server (Postgres stays up for the dump).
+#   4. Database dump with the documented command:
+#        pg_dump --clean --if-exists --dbname=<DB> --username=<USER> | gzip
+#      -> /mnt/backup/immich/db/
+#   5. Final rsync of UPLOAD_LOCATION -> /mnt/backup/immich/library/ (no --delete:
+#      files deleted in Immich are kept on the backup).
+#   6. Start immich_server (the trap also restarts it after any failure).
+#   7. Verify every source file is on the backup with the same size, write
+#      /mnt/backup/immich/last-run.txt + /var/log/omnidesk-backup.log, unmount.
+#
+# Non-interactive: safe for `ssh omnidesk sudo /usr/local/bin/omnidesk-backup`.
+# Exit code 0 = OK; non-zero = failed. The last line printed is always a single
+# summary line starting with "OMNIDESK-BACKUP OK" or "OMNIDESK-BACKUP FAILED".
+# Never prints or copies secrets (.env stays on the host).
+set -Eeuo pipefail
+
+LABEL=backup
+MNT=/mnt/backup
+LOG=/var/log/omnidesk-backup.log
+COMPOSE_DIR=/home/suobset/.services/immich
+ENV_FILE="$COMPOSE_DIR/.env"
+DST="$MNT/immich"
+KEEP_DUMPS=12
+STOPPED=0
+MOUNTED_BY_US=0
+SUMMARY="no summary"
+
+log() { printf '%s %s\n' "$(date '+%F %T %Z')" "$*" | tee -a "$LOG" >&2; }
+die() { SUMMARY="$*"; log "ERROR: $*"; exit 1; }
+envval() { awk -F= -v k="$1" '$1==k {sub(/^[^=]*=/,""); gsub(/["\047\r]/,""); print; exit}' "$ENV_FILE"; }
+
+cleanup() {
+  local rc=$?
+  set +e
+  if [[ $STOPPED -eq 1 ]]; then
+    log "Starting immich_server again"
+    docker start immich_server >/dev/null || log "WARNING: docker start failed - run: cd $COMPOSE_DIR && docker compose up -d"
+  fi
+  if [[ $MOUNTED_BY_US -eq 1 ]] && mountpoint -q "$MNT"; then
+    sync
+    if umount "$MNT"; then log "Unmounted $MNT"; else log "WARNING: could not unmount $MNT"; [[ $rc -eq 0 ]] && rc=3; fi
+  fi
+  if [[ $rc -eq 0 ]]; then
+    log "=== finished OK ==="; echo "OMNIDESK-BACKUP OK $SUMMARY"
+  else
+    log "=== FAILED (exit $rc) ==="; echo "OMNIDESK-BACKUP FAILED (exit $rc): $SUMMARY"
+  fi
+  exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+[[ $EUID -eq 0 ]] || { echo "OMNIDESK-BACKUP FAILED: run with sudo"; trap - EXIT; exit 1; }
+exec 9>/run/omnidesk-backup.lock
+flock -n 9 || { echo "OMNIDESK-BACKUP FAILED: another run is in progress"; trap - EXIT; exit 1; }
+touch "$LOG"; chmod 640 "$LOG"
+log "=== omnidesk-backup start ==="
+
+SRC=$(envval UPLOAD_LOCATION); SRC=${SRC%/}
+[[ "$(docker inspect -f '{{.State.Running}}' immich_postgres 2>/dev/null)" == true ]] || die "immich_postgres is not running - start Immich first: cd $COMPOSE_DIR && docker compose up -d"
+# DB user/name come from the Postgres container's own environment; no password is needed
+# (pg_dump runs inside the container over the local socket).
+DB_USER=$(docker exec immich_postgres printenv POSTGRES_USER 2>/dev/null || true); DB_USER=${DB_USER:-postgres}
+DB_NAME=$(docker exec immich_postgres printenv POSTGRES_DB 2>/dev/null || true); DB_NAME=${DB_NAME:-immich}
+IMMICH_VERSION=$(envval IMMICH_VERSION)
+[[ -n "$SRC" && -f "$SRC/upload/.immich" ]] || die "UPLOAD_LOCATION ($SRC) does not look like the Immich library"
+
+DEV=$(blkid -L "$LABEL" || true)
+[[ -n "$DEV" ]] || die "no filesystem labelled '$LABEL' - is the backup disk plugged in?"
+DISK=/dev/$(lsblk -no PKNAME "$DEV")
+log "Backup device: $DEV ($(lsblk -dno MODEL,SERIAL,SIZE "$DISK" | xargs))"
+mkdir -p "$MNT"
+if mountpoint -q "$MNT"; then
+  [[ "$(findmnt -no SOURCE "$MNT")" == "$DEV" ]] || die "$MNT is mounted from another device"
+  log "$MNT was already mounted; it will be left mounted"
+else
+  findmnt -S "$DEV" >/dev/null && die "$DEV is mounted elsewhere ($(findmnt -no TARGET -S "$DEV"))"
+  mount -o noatime "$DEV" "$MNT"; MOUNTED_BY_US=1
+  log "Mounted $DEV at $MNT"
+fi
+
+# ---------------- Immich ----------------
+mkdir -p "$DST/library" "$DST/db" "$DST/config"; chmod 700 "$DST"
+need=$(du -sb "$SRC" | cut -f1); have=$(du -sb "$DST/library" | cut -f1)
+free=$(df -B1 --output=avail "$MNT" | tail -1)
+(( need - have < free )) || die "not enough space on backup disk (need ~$((need - have)) more bytes, free $free)"
+
+RSYNC=(rsync -aHAX --numeric-ids --info=stats1)
+log "Pre-pass: live rsync $SRC -> $DST/library (Immich still running)"
+"${RSYNC[@]}" "$SRC/" "$DST/library/" >>"$LOG" 2>&1
+
+log "Stopping immich_server (official guidance: stop the server during backup)"
+docker stop immich_server >/dev/null; STOPPED=1
+
+STAMP=$(date +%Y%m%dT%H%M%S)
+DUMP="$DST/db/immich-pg_dump-$STAMP-${IMMICH_VERSION:-unknown}.sql.gz"
+log "Database first: pg_dump --clean --if-exists -> $(basename "$DUMP")"
+docker exec immich_postgres pg_dump --clean --if-exists --dbname="$DB_NAME" --username="$DB_USER" | gzip > "$DUMP.tmp"
+gzip -t "$DUMP.tmp" && mv "$DUMP.tmp" "$DUMP"
+(( $(stat -c %s "$DUMP") > 1024 )) || die "database dump is suspiciously small"
+log "Dump size: $(du -h "$DUMP" | cut -f1)"
+ls -1t "$DST"/db/immich-pg_dump-*.sql.gz | tail -n +$((KEEP_DUMPS + 1)) | xargs -r rm -f
+
+log "Files second: final rsync of the whole UPLOAD_LOCATION (no --delete)"
+"${RSYNC[@]}" "$SRC/" "$DST/library/" >>"$LOG" 2>&1
+
+docker start immich_server >/dev/null; STOPPED=0
+log "immich_server started"
+
+# Non-secret config for reference (no .env values).
+cp -a "$COMPOSE_DIR/docker-compose.yml" "$DST/config/"
+awk -F= '/^[^#]/ && NF {print $1"="}' "$ENV_FILE" > "$DST/config/env-keys-only.txt"
+echo "IMMICH_VERSION=${IMMICH_VERSION:-unknown}" > "$DST/config/immich-version.txt"
+
+log "Verifying"
+missing=$(rsync -aHAXn --size-only --out-format='%n' "$SRC/" "$DST/library/" | grep -vc '/$' || true)
+src_files=$(find "$SRC" -type f | wc -l); dst_files=$(find "$DST/library" -type f | wc -l)
+src_bytes=$(du -sb "$SRC" | cut -f1); dst_bytes=$(du -sb "$DST/library" | cut -f1)
+log "Source: $src_files files, $src_bytes bytes | Backup: $dst_files files, $dst_bytes bytes | missing/different: $missing"
+(( dst_files >= src_files )) || die "backup has fewer files ($dst_files) than source ($src_files)"
+(( missing == 0 )) || die "$missing files missing or different on backup"
+for d in library upload profile backups thumbs encoded-video; do
+  [[ -f "$DST/library/$d/.immich" ]] || die "backup is missing $d/.immich"
+done
+
+disk=$(df -h --output=used,avail,pcent "$MNT" | tail -1 | xargs)
+{
+  echo "last_run=$(date '+%F %T %Z')"
+  echo "host=$(hostname)"
+  echo "immich_version=${IMMICH_VERSION:-unknown}"
+  echo "source=$SRC"
+  echo "source_files=$src_files"
+  echo "source_bytes=$src_bytes"
+  echo "backup_files=$dst_files"
+  echo "backup_bytes=$dst_bytes"
+  echo "db_dump=db/$(basename "$DUMP")"
+  echo "disk_used_avail_pct=$disk"
+} > "$DST/last-run.txt"
+cat "$DST/last-run.txt" >>"$LOG"
+SUMMARY="immich: $src_files files ($(numfmt --to=iec "$src_bytes")) backed up, dump $(basename "$DUMP"), disk $disk"
+
+# ---------------- Other stacks (add here later) ----------------

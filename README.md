@@ -26,6 +26,10 @@ MagicDNS name: `omnidesk.tailb02e69.ts.net`. The dashboard is at [http://omnides
 
 On the host, the live stacks are in `~/.services/` (this is **not** a git checkout; it contains secrets). A copy of `docs/` also lives at `~/.services/docs/`.
 
+## Backups
+
+`scripts/omnidesk-backup` makes a manual (about monthly) backup to the T7 disk labelled `backup`. Install it with `sudo install -m 755 scripts/omnidesk-backup /usr/local/bin/`, then run `sudo omnidesk-backup`. The full guide, including restore steps, is [docs/backup.md](docs/backup.md).
+
 ## Usage
 
 ```bash
@@ -66,4 +70,4 @@ OmniDesk also has a narrow UFW rule so the Guacamole container can reach GNOME R
 - Guacamole requires `desktop/guacamole/user-mapping.xml` on the host — not included here.
 - Immich requires `immich/.env` on the host — copy [`immich/.env.example`](immich/.env.example) and replace `CHANGE_ME`.
 - Forgejo runs its first-time setup wizard on first visit.
-- All services are internal-only; published ports bind to the tailnet IPv4 only, and are not exposed to the public internet or LAN. `tailscale serve` for HTTPS is not configured yet.
+- All services are internal-only; published ports bind to the tailnet IPv4 only, and are not exposed to the public internet or LAN. Services are intentionally plain HTTP over the tailnet, with no `tailscale serve` or HTTPS (decision 29 Nov 2026). Tailscale's WireGuard tunnel already encrypts the traffic.
