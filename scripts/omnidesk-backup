@@ -19,7 +19,8 @@
 #      mounted while this script runs, and the EXIT trap unmounts it on success
 #      and on failure).
 #   2. Pre-pass: live rsync of UPLOAD_LOCATION (only to shorten downtime; the
-#      authoritative copy is step 5).
+#      authoritative copy is step 5). rsync exit 24 (files vanished while
+#      Immich was running) is tolerated here only; the final pass is strict.
 #   3. Stop immich_server (Postgres stays up for the dump).
 #   4. Database dump with the documented command:
 #        pg_dump --clean --if-exists --dbname=<DB> --username=<USER> | gzip
@@ -109,7 +110,17 @@ free=$(df -B1 --output=avail "$MNT" | tail -1)
 
 RSYNC=(rsync -aHAX --numeric-ids --info=stats1)
 log "Pre-pass: live rsync $SRC -> $DST/library (Immich still running)"
-"${RSYNC[@]}" "$SRC/" "$DST/library/" >>"$LOG" 2>&1
+# Immich is still running here, so files can disappear mid-copy (temp uploads,
+# regenerated thumbnails). rsync reports that as exit 24 ("some files vanished").
+# That is harmless for the pre-pass: the authoritative copy is the final pass
+# below, taken with immich_server stopped, and that one stays strict.
+rc=0
+"${RSYNC[@]}" "$SRC/" "$DST/library/" >>"$LOG" 2>&1 || rc=$?
+if [[ $rc -eq 24 ]]; then
+  log "Note: pre-pass rsync exit 24 (some source files vanished while Immich was running) - expected, continuing"
+elif [[ $rc -ne 0 ]]; then
+  die "pre-pass rsync failed (exit $rc) - see $LOG"
+fi
 
 log "Stopping immich_server (official guidance: stop the server during backup)"
 docker stop immich_server >/dev/null; STOPPED=1
