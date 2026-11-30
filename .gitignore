@@ -1,4 +1,16 @@
+# Secrets and host-only config. Never commit these.
 .env
 *.env
+!.env.example
 config.php
 settings.yml
+user-mapping.xml
+immich-go.yaml
+
+# Host leftovers
+*.bak
+*.bak-*
+*.orig
+*.orig-*
+docker-inspect.bak*
+upgrade-*/

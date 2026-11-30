@@ -1,0 +1,9 @@
+services:
+  landing:
+    image: nginx:alpine
+    container_name: landing
+    restart: unless-stopped
+    ports:
+      - "100.112.203.60:8000:80"
+    volumes:
+      - /home/suobset/.services/landing:/usr/share/nginx/html:ro
