@@ -71,37 +71,47 @@
 <body>
   <h1><omnidesk-host></h1>
   <div class="grid">
-    <a class="card" href="http://YOUR_TAILSCALE_IP:8888">
+    <a class="card" href="http://${TAILSCALE_IP}:8888">
       <span class="card-name">SearXNG</span>
       <span class="card-desc">Meta-search. Privacy-respecting.</span>
       <span class="card-port">:8888</span>
     </a>
-    <a class="card" href="http://YOUR_TAILSCALE_IP:8090">
+    <a class="card" href="http://${TAILSCALE_IP}:8090">
       <span class="card-name">Miniflux</span>
       <span class="card-desc">RSS reader.</span>
       <span class="card-port">:8090</span>
     </a>
-    <a class="card" href="http://YOUR_TAILSCALE_IP:8091">
+    <a class="card" href="http://${TAILSCALE_IP}:8091">
       <span class="card-name">Wikindx</span>
       <span class="card-desc">Reference manager. Zotero replacement.</span>
       <span class="card-port">:8091</span>
     </a>
-    <a class="card" href="http://YOUR_TAILSCALE_IP:3001">
+    <a class="card" href="http://${TAILSCALE_IP}:3001">
       <span class="card-name">Uptime Kuma</span>
       <span class="card-desc">Service monitoring.</span>
       <span class="card-port">:3001</span>
     </a>
-    <a class="card" href="http://YOUR_TAILSCALE_IP:8092">
+    <a class="card" href="http://${TAILSCALE_IP}:8092">
       <span class="card-name">Nextcloud</span>
       <span class="card-desc">Local file backup &amp; sync.</span>
       <span class="card-port">:8092</span>
     </a>
-    <a class="card" href="http://YOUR_TAILSCALE_IP:8093">
+    <a class="card" href="http://${TAILSCALE_IP}:8093">
       <span class="card-name">Forgejo</span>
       <span class="card-desc">Self-hosted Git.</span>
       <span class="card-port">:8093</span>
     </a>
+    <a class="card" href="http://${TAILSCALE_IP}:8095">
+      <span class="card-name">Desktop</span>
+      <span class="card-desc">Full GNOME desktop in the browser.</span>
+      <span class="card-port">:8095</span>
+    </a>
+    <a class="card" href="http://${TAILSCALE_IP}:2283">
+      <span class="card-name">Immich</span>
+      <span class="card-desc">Photo backup and library.</span>
+      <span class="card-port">:2283</span>
+    </a>
   </div>
-  <footer>accessible over Tailscale · YOUR_TAILSCALE_IP</footer>
+  <footer>accessible over Tailscale · ${TAILSCALE_IP}</footer>
 </body>
 </html>

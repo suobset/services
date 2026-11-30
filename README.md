@@ -1,34 +1,41 @@
 # services
 
-Docker Compose files for self-hosted services running on `<omnidesk-host>` (HP OmniDesk, Ubuntu), accessible over [Tailscale](https://tailscale.com).
+Docker Compose files and ops docs for self-hosted services running on `<omnidesk-host>` (HP OmniDesk, Ubuntu), reachable over [Tailscale](https://tailscale.com).
 
-All credentials are scrubbed. Replace `CHANGE_ME` before use.
+All credentials are scrubbed. Replace `CHANGE_ME` before use. Never commit `.env`, `config.php`, `settings.yml`, or `user-mapping.xml`.
 
 Published ports are bound to OmniDesk's Tailscale IPv4 (`${TAILSCALE_IP}`) so they are not reachable on LAN or public interfaces. Binding to that IPv4 address also means no IPv6 exposure for these services.
 
+MagicDNS name: `${TAILSCALE_DNS_NAME}`. The dashboard is at [http://${TAILSCALE_DNS_NAME}:8000](http://${TAILSCALE_DNS_NAME}:8000).
+
+**Start here if you are operating the box:** [`docs/README.md`](docs/README.md) — inventory, start/stop/update/logs/backup, and troubleshooting that does not depend on an agent.
+
 ## Services
 
-| Directory | Service | Port |
-|---|---|---|
-| `landing/` | Dashboard landing page | 8000 |
-| `searxng/` | [SearXNG](https://searxng.github.io/searxng/) — meta-search | 8888 |
-| `miniflux/` | [Miniflux](https://miniflux.app) — RSS reader | 8090 |
-| `wikindx/` | [WIKINDX](https://wikindx.sourceforge.io) — research bibliography manager | 8091 |
-| `nextcloud/` | [Nextcloud](https://nextcloud.com) — file sync | 8092 |
-| `forgejo/` | [Forgejo](https://forgejo.org) — self-hosted Git | 8093 (web), 2222 (SSH) |
+| Directory | Service | Port | Docs |
+|---|---|---|---|
+| `landing/` | Dashboard landing page | 8000 | [docs/landing.md](docs/landing.md) |
+| `searxng/` | [SearXNG](https://searxng.github.io/searxng/) — meta-search | 8888 | [docs/searxng.md](docs/searxng.md), [searxng/README.md](searxng/README.md) |
+| `miniflux/` | [Miniflux](https://miniflux.app) — RSS reader | 8090 | [docs/miniflux.md](docs/miniflux.md) |
+| `wikindx/` | [WIKINDX](https://wikindx.sourceforge.io) — research bibliography manager | 8091 | [docs/wikindx.md](docs/wikindx.md) |
+| `nextcloud/` | [Nextcloud](https://nextcloud.com) — file sync | 8092 | [docs/nextcloud.md](docs/nextcloud.md) |
+| `forgejo/` | [Forgejo](https://forgejo.org) — self-hosted Git | 8093 (web), 2222 (SSH) | [docs/forgejo.md](docs/forgejo.md) |
+| `uptime-kuma/` | [Uptime Kuma](https://github.com/louislam/uptime-kuma) — monitoring | 3001 | [docs/uptime-kuma.md](docs/uptime-kuma.md) |
+| `desktop/` | [Apache Guacamole](https://guacamole.apache.org) — browser desktop | 8095 | [docs/desktop.md](docs/desktop.md) |
+| `immich/` | [Immich](https://immich.app) — photo backup and library | 2283 | [docs/immich.md](docs/immich.md) |
 
-The landing page source lives in `landing/`, but this repo has no Compose file for it. Uptime Kuma (`:3001`) and Apache Guacamole (`:8095`) run on the host and are also not in this repo; bind those the same way if you manage them with Compose.
+On the host, the live stacks are in `~/.services/` (this is **not** a git checkout; it contains secrets). A copy of `docs/` also lives at `~/.services/docs/`.
 
 ## Usage
 
 ```bash
-cd <service>
+cd ~/.services/<service>    # or the matching directory in this repo, after copying secrets
 docker compose up -d
 ```
 
 Each service is independent. Bring them up or down individually.
 
-`tailscaled` must be up and `${TAILSCALE_IP}` must be present before Docker starts, or the published ports will fail to bind. A systemd drop-in for `docker.service` is enough:
+`tailscaled` must be up and `${TAILSCALE_IP}` must be present before Docker starts, or the published ports will fail to bind. A systemd drop-in for `docker.service` is already on OmniDesk:
 
 ```bash
 sudo mkdir -p /etc/systemd/system/docker.service.d
@@ -50,9 +57,13 @@ sudo ufw default deny incoming && sudo ufw default allow outgoing && sudo ufw al
 
 Keep an existing tailnet SSH session open, and test a new session, before closing it. A typo can lock out LAN access.
 
+OmniDesk also has a narrow UFW rule so the Guacamole container can reach GNOME RDP on the host. Do not delete it: see [docs/desktop.md](docs/desktop.md).
+
 ## Notes
 
 - SearXNG config (`settings.yml`) lives separately at `~/.searxng/` on the host — mount it at `/etc/searxng` in the container. See [`searxng/README.md`](searxng/README.md) for the AI content filter plugin and example config.
 - WIKINDX requires a `config.php` mounted into the fpm container — not included here.
+- Guacamole requires `desktop/guacamole/user-mapping.xml` on the host — not included here.
+- Immich requires `immich/.env` on the host — copy [`immich/.env.example`](immich/.env.example) and replace `CHANGE_ME`.
 - Forgejo runs its first-time setup wizard on first visit.
-- All services are internal-only; published ports bind to the tailnet IPv4 only, and are not exposed to the public internet or LAN.
+- All services are internal-only; published ports bind to the tailnet IPv4 only, and are not exposed to the public internet or LAN. `tailscale serve` for HTTPS is not configured yet.

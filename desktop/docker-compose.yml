@@ -1,0 +1,22 @@
+services:
+  guacd:
+    image: guacamole/guacd:latest
+    container_name: guacd
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  guacamole:
+    image: guacamole/guacamole:latest
+    container_name: guacamole
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_IP}:8095:8080"
+    environment:
+      GUACD_HOSTNAME: guacd
+      GUACAMOLE_HOME: /guac-home
+      WEBAPP_CONTEXT: ROOT
+    volumes:
+      - ./guacamole:/guac-home:ro
+    depends_on:
+      - guacd

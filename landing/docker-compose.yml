@@ -1,0 +1,9 @@
+services:
+  landing:
+    image: nginx:alpine
+    container_name: landing
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_IP}:8000:80"
+    volumes:
+      - ./:/usr/share/nginx/html:ro
