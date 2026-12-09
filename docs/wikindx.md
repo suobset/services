@@ -2,8 +2,8 @@
 
 Research bibliography manager. Three containers: `wikindx` (nginx), `wikindx-fpm`, `wikindx-db` (MariaDB 11).
 
-- **URL:** http://omnidesk.tailb02e69.ts.net:8091
-- **Bind:** `100.112.203.60:8091`
+- **URL:** http://${TAILSCALE_DNS_NAME}:8091
+- **Bind:** `${TAILSCALE_IP}:8091`
 - **Compose:** `~/.services/wikindx/docker-compose.yml`
 - **Images:** `byterazor/wikindx:nginx-latest`, `byterazor/wikindx:fpm-latest`, `mariadb:11`
 - **Data:** volume `wikindx_wikindx-db`; bind `~/.services/wikindx/config.php` → `/var/www/html/config.php` (gitignored, contains the DB password)
@@ -40,4 +40,4 @@ ls -l ~/.services/wikindx/config.php
 
 **Database healthcheck failing.** `docker compose logs --tail=100 wikindx-db`. fpm depends on a healthy DB; nginx depends on fpm.
 
-**Login / install loop after a compose swap.** The git compose uses `CHANGE_ME`. Restore the live compose (passwords must match `config.php` and the existing MariaDB volume).
+**Login / install loop after a compose swap.** The git compose reads `WIKINDX_DB_PASSWORD` and `WIKINDX_MYSQL_ROOT_PASSWORD` from the environment. Restore the live `.env` (passwords must match `config.php` and the existing MariaDB volume).

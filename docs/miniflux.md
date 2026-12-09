@@ -2,13 +2,13 @@
 
 Minimal RSS reader. Two containers: `miniflux` and `miniflux-db` (Postgres 15).
 
-- **URL:** http://omnidesk.tailb02e69.ts.net:8090
-- **Bind:** `100.112.203.60:8090`
+- **URL:** http://${TAILSCALE_DNS_NAME}:8090
+- **Bind:** `${TAILSCALE_IP}:8090`
 - **Compose:** `~/.services/miniflux/docker-compose.yml`
 - **Images:** `miniflux/miniflux:latest`, `postgres:15-alpine`
 - **Data:** Docker volume `miniflux_miniflux-db` → `/var/lib/postgresql/data`
 
-The live compose holds the database and admin passwords as environment variables (the git copy uses `CHANGE_ME`). Do not copy the live file into git.
+The stack reads `MINIFLUX_DB_PASSWORD`, `MINIFLUX_ADMIN_USER`, and `MINIFLUX_ADMIN_PASSWORD` from the environment (see `.env.example`). Do not commit a filled-in `.env`.
 
 ## Start / stop / update / logs
 
@@ -20,7 +20,7 @@ docker compose restart
 docker compose pull && docker compose up -d
 ```
 
-`CREATE_ADMIN=1` is set. On a **fresh** database that creates the `admin` user; it will not reset an existing admin password on every start.
+`CREATE_ADMIN=1` is set. On a **fresh** database that creates the user named by `MINIFLUX_ADMIN_USER`; it will not reset an existing admin password on every start.
 
 ## Backup
 
@@ -31,7 +31,7 @@ docker exec -t miniflux-db pg_dump -U miniflux -d miniflux -Fc > "$HOME/miniflux
 
 ## Troubleshooting
 
-**Login fails after you replaced the compose with the repo file.** The repo file has `CHANGE_ME`. Put the live file back from `docker-compose.yml.bak-2026-11-28` or from your own copy and `docker compose up -d`. Do not reset `ADMIN_PASSWORD` in compose expecting it to change an existing user — change the password in the Miniflux UI instead.
+**Login fails after you replaced the compose with the repo file.** The repo file has no passwords. Put the live file back from `docker-compose.yml.bak-2026-11-28` or from your own copy and `docker compose up -d`. Do not reset `ADMIN_PASSWORD` in compose expecting it to change an existing user — change the password in the Miniflux UI instead.
 
 **Database is unhealthy / `miniflux` keeps restarting.**
 

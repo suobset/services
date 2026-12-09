@@ -2,14 +2,18 @@
 
 Static dashboard for the other services. nginx serves `index.html` from the compose directory.
 
-- **URL:** http://omnidesk.tailb02e69.ts.net:8000
-- **Bind:** `100.112.203.60:8000`
+- **URL:** http://${TAILSCALE_DNS_NAME}:8000
+- **Bind:** `${TAILSCALE_IP}:8000`
 - **Compose:** `~/.services/landing/docker-compose.yml`
 - **Image:** `nginx:alpine` (`restart: unless-stopped`)
 - **Data:** bind mount `~/.services/landing` → `/usr/share/nginx/html` (read-only in the container)
 - **Source in git:** `landing/index.html`, `landing/docker-compose.yml`
 
-The live page lists SearXNG, Miniflux, Wikindx, Uptime Kuma, Nextcloud, Forgejo, Desktop, and Immich, using the tailnet IPv4 in each card (same style as the other entries).
+The live page lists SearXNG, Miniflux, Wikindx, Uptime Kuma, Nextcloud, Forgejo, Desktop, and Immich. `landing/index.html` contains `${TAILSCALE_IP}` and `${HOSTNAME}`. Substitute them in the copy nginx serves:
+
+```bash
+envsubst '${TAILSCALE_IP} ${HOSTNAME}' < index.html > ~/.services/landing/index.html
+```
 
 ## Start / stop / update / logs
 
@@ -37,7 +41,7 @@ To change a card, edit `~/.services/landing/index.html` **and** the copy in the 
 ```bash
 docker inspect landing --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{end}}'
 grep -n card-name ~/.services/landing/index.html
-curl -s http://100.112.203.60:8000 | grep card-name
+curl -s http://${TAILSCALE_IP}:8000 | grep card-name
 ```
 
 **Port 8000 is down.** `docker ps -f name=landing` and `ss -lnt | grep 8000`. If the bind failed, see [README.md](README.md) (Tailscale must be up first). Do not republish as `8000:80` without the tailnet IP.

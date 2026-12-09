@@ -2,8 +2,8 @@
 
 Browser access to the GNOME desktop on OmniDesk, via RDP.
 
-- **URL:** http://omnidesk.tailb02e69.ts.net:8095
-- **Bind:** `100.112.203.60:8095` → container `8080` (`WEBAPP_CONTEXT=ROOT`, so there is no `/guacamole` suffix)
+- **URL:** http://${TAILSCALE_DNS_NAME}:8095
+- **Bind:** `${TAILSCALE_IP}:8095` → container `8080` (`WEBAPP_CONTEXT=ROOT`, so there is no `/guacamole` suffix)
 - **Compose:** `~/.services/desktop/docker-compose.yml`
 - **Images:** `guacamole/guacamole:latest`, `guacamole/guacd:latest`
 - **Config:** `~/.services/desktop/guacamole/user-mapping.xml` (gitignored, contains the login password in plain text)
@@ -11,14 +11,14 @@ Browser access to the GNOME desktop on OmniDesk, via RDP.
 `guacd` is given `host.docker.internal:host-gateway` so it can reach GNOME RDP on the host. UFW allows only that path:
 
 ```
-172.17.0.1 3389/tcp    ALLOW IN    172.24.0.0/16     # guacd to GNOME RDP
+${DOCKER_HOST_GATEWAY} 3389/tcp    ALLOW IN    ${GUACAMOLE_SUBNET}     # guacd to GNOME RDP
 ```
 
 Do not delete this rule, and do not expose 3389 to the tailnet or the LAN just to "make RDP work."
 
 ## Login
 
-The Guacamole username is `suobset`. The password is in `~/.services/desktop/guacamole/user-mapping.xml`. Read it on the host; do not paste it into a chat, a commit, or these docs:
+The Guacamole username is `<host-user>`. The password is in `~/.services/desktop/guacamole/user-mapping.xml`. Read it on the host; do not paste it into a chat, a commit, or these docs:
 
 ```bash
 # On OmniDesk, for your eyes only:

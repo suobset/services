@@ -2,13 +2,13 @@
 
 Self-hosted Git.
 
-- **URL:** http://omnidesk.tailb02e69.ts.net:8093
-- **Git SSH:** `git@omnidesk.tailb02e69.ts.net:2222` (or `ssh://git@100.112.203.60:2222/...`) — published as `100.112.203.60:2222` → container `22`
-- **Bind:** `100.112.203.60:8093` (web), `100.112.203.60:2222` (SSH)
+- **URL:** http://${TAILSCALE_DNS_NAME}:8093
+- **Git SSH:** `git@${TAILSCALE_DNS_NAME}:2222` (or `ssh://git@${TAILSCALE_IP}:2222/...`) — published as `${TAILSCALE_IP}:2222` → container `22`
+- **Bind:** `${TAILSCALE_IP}:8093` (web), `${TAILSCALE_IP}:2222` (SSH)
 - **Compose:** `~/.services/forgejo/docker-compose.yml`
 - **Image:** `codeberg.org/forgejo/forgejo:16` (`restart: unless-stopped`)
 - **Data:** volume `forgejo_forgejo-data` → `/data`
-- **UID/GID:** `1000:1000` (the `suobset` user)
+- **UID/GID:** `1000:1000` (the `<host-user>` user)
 
 The image tag is pinned to `16`. `docker compose pull` only moves you within that major tag if the `16` tag was retargeted; read Forgejo release notes before jumping majors.
 
@@ -40,7 +40,7 @@ Alternatively, use Forgejo's built-in dump: `docker exec -u git forgejo forgejo 
 **Web is up but git SSH fails.** The SSH port is **2222**, not 22 (22 is the host's own SSH). Test with:
 
 ```bash
-ssh -p 2222 -T git@100.112.203.60
+ssh -p 2222 -T git@${TAILSCALE_IP}
 ss -lnt | grep 2222
 ```
 
@@ -48,4 +48,4 @@ Your SSH key must be added in the Forgejo UI. Host key changes after a volume re
 
 **Forgot the install wizard / cannot log in.** The admin user lives in the `forgejo_forgejo-data` volume, not in compose (there is no admin password in the compose file). Do not delete that volume to "start over" unless you intend to destroy every repo.
 
-**Container cannot write `/data`.** Confirm the volume and that `USER_UID`/`USER_GID` still match the `suobset` user (`id suobset`).
+**Container cannot write `/data`.** Confirm the volume and that `USER_UID`/`USER_GID` still match the `<host-user>` user (`id <host-user>`).

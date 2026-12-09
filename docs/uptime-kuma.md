@@ -2,8 +2,8 @@
 
 Service monitoring UI. It also has the Docker socket mounted, so it can watch containers.
 
-- **URL:** http://omnidesk.tailb02e69.ts.net:3001
-- **Bind:** `100.112.203.60:3001`
+- **URL:** http://${TAILSCALE_DNS_NAME}:3001
+- **Bind:** `${TAILSCALE_IP}:3001`
 - **Compose:** `~/.services/uptime-kuma/docker-compose.yml`
 - **Image:** `louislam/uptime-kuma:2`
 - **Data:** **external** Docker volume named `uptime-kuma` (`external: true`)
@@ -32,8 +32,8 @@ The volume holds the SQLite database (monitors, status pages, and the admin logi
 
 There is no Immich monitor in this repo (adding one needs a logged-in Kuma session). To add it in the UI:
 
-1. Open http://omnidesk.tailb02e69.ts.net:3001
-2. Add a monitor, type HTTP(s), URL `http://100.112.203.60:2283` (or the MagicDNS form), interval 60s
+1. Open http://${TAILSCALE_DNS_NAME}:3001
+2. Add a monitor, type HTTP(s), URL `http://${TAILSCALE_IP}:2283` (or the MagicDNS form), interval 60s
 3. Optional: a Docker container monitor for `immich_server`
 
 ## Troubleshooting

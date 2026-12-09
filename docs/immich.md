@@ -2,8 +2,8 @@
 
 Photo backup and library (Google Photos replacement). Four containers: `immich_server`, `immich_machine_learning`, `immich_postgres`, `immich_redis`.
 
-- **URL:** http://omnidesk.tailb02e69.ts.net:2283 (also http://100.112.203.60:2283)
-- **Bind:** `100.112.203.60:2283` only (tailnet IPv4). Not published on LAN or IPv6.
+- **URL:** http://${TAILSCALE_DNS_NAME}:2283 (also http://${TAILSCALE_IP}:2283)
+- **Bind:** `${TAILSCALE_IP}:2283` only (tailnet IPv4). Not published on LAN or IPv6.
 - **Compose:** `~/.services/immich/docker-compose.yml`
 - **Env:** `~/.services/immich/.env` (mode `600`, **never** commit). Template: `immich/.env.example` in git.
 - **Pinned version:** `IMMICH_VERSION=v3.4.2` (set in `.env`; interpolate `${IMMICH_VERSION:-release}` in compose)
@@ -12,7 +12,7 @@ Photo backup and library (Google Photos replacement). Four containers: `immich_s
 - **Database data dir:** `/srv/immich/postgres` (`DB_DATA_LOCATION`) on the internal NVMe
 - **Backup:** `sudo omnidesk-backup` to the T7 (label `backup`), manual, about monthly. See [backup.md](backup.md).
 - **ML models:** Docker volume `immich_model-cache`
-- **Timezone:** `America/New_York`
+- **Timezone:** `<host-timezone>`
 - **immich-go:** `~/.local/bin/immich-go` (v0.32.0), already on `PATH` for login shells
 - **Transport:** plain HTTP on :2283, tailnet only, by design (decided 29 Nov 2026). There is no `tailscale serve` or HTTPS, and none is planned. Tailscale encrypts the traffic end to end (WireGuard).
 
@@ -22,7 +22,7 @@ Immich is **not** a special "external drive" product. It stores files in whateve
 
 ```
 ~/.services/immich/
-  docker-compose.yml              # published port bound to 100.112.203.60:2283
+  docker-compose.yml              # published port bound to ${TAILSCALE_IP}:2283
   docker-compose.yml.orig-v3.4.2  # upstream copy from the v3.4.2 install (host only)
   .env                            # secrets + paths; gitignored
   example.env                     # upstream example (host only; may exist)
@@ -56,7 +56,7 @@ docker compose stop
 docker compose up -d
 ```
 
-Health: `docker compose ps` should show `immich_server`, `immich_postgres`, `immich_machine_learning`, and `immich_redis` as healthy (or running, for any service without a check). Then: `curl -I http://100.112.203.60:2283`.
+Health: `docker compose ps` should show `immich_server`, `immich_postgres`, `immich_machine_learning`, and `immich_redis` as healthy (or running, for any service without a check). Then: `curl -I http://${TAILSCALE_IP}:2283`.
 
 ## Version pin and upgrade
 
@@ -66,7 +66,7 @@ Upgrade procedure:
 
 1. Read the release notes for the target tag: https://github.com/immich-app/immich/releases
 2. Backup first (library + a fresh DB dump — see below).
-3. Download the official `docker-compose.yml` for that tag and diff it against the live file. Postgres and Redis image **digests** often change; update those lines, but **keep** the tailnet bind `'100.112.203.60:2283:2283'`.
+3. Download the official `docker-compose.yml` for that tag and diff it against the live file. Postgres and Redis image **digests** often change; update those lines, but **keep** the tailnet bind `'${TAILSCALE_IP:?set TAILSCALE_IP}:2283:2283'`.
 4. Set `IMMICH_VERSION` in `~/.services/immich/.env` to the new tag (for example `v3.5.0`). Do not switch it to `release` unless you intend to float.
 5. Apply:
 
@@ -131,7 +131,7 @@ immich-go upload from-google-photos \
   "$HOME/takeout-extract"
 ```
 
-`--server=http://127.0.0.1:2283` will **not** work from OmniDesk itself because the port is bound only to the tailnet IP. From the host use `--server=http://100.112.203.60:2283` or `--server=http://omnidesk.tailb02e69.ts.net:2283`. From your laptop, either of those is fine while you are on the tailnet.
+`--server=http://127.0.0.1:2283` will **not** work from OmniDesk itself because the port is bound only to the tailnet IP. From the host use `--server=http://${TAILSCALE_IP}:2283` or `--server=http://${TAILSCALE_DNS_NAME}:2283`. From your laptop, either of those is fine while you are on the tailnet.
 
 Useful flags (defaults in parentheses): `--include-archived` (true), `--include-partner` (true), `--sync-albums` (true), `--include-trashed` (false), `--include-unmatched` (false), `--dry-run`, `--pause-immich-jobs` (true). See `immich-go upload from-google-photos -h`.
 
@@ -160,12 +160,12 @@ The iOS app does **not** reliably back up with the screen locked or the app in t
 - A locked phone: uploads effectively stop.
 - Background App Refresh may trickle a few items; do not trust it for a first or large backup.
 - For a large run: plug the phone in, set **Auto-Lock** to **Never**, and leave Immich in the foreground until it finishes. Then restore Auto-Lock.
-- Server URL in the app: `http://omnidesk.tailb02e69.ts.net:2283` (plain HTTP over the tailnet, intentionally).
+- Server URL in the app: `http://${TAILSCALE_DNS_NAME}:2283` (plain HTTP over the tailnet, intentionally).
 - Create the admin account in Safari first if the app only offers a login form.
 
 ## Exposure (UFW / tailnet / HTTP only)
 
-- Compose bind: `100.112.203.60:2283:2283`. Confirm with `ss -lnt | grep 2283` — it must not say `0.0.0.0:2283`.
+- Compose bind: `${TAILSCALE_IP}:2283:2283`. Confirm with `ss -lnt | grep 2283` — it must not say `0.0.0.0:2283`.
 - UFW does not have (and does not need) a dedicated 2283 rule; the bind is what keeps it tailnet-only. See [README.md](README.md).
 - Immich is **intentionally plain HTTP over the tailnet only** (decision 29 Nov 2026). `tailscale serve status` should say `No serve config`. Don't enable `tailscale serve` or HTTPS; the iOS app and the landing links use `http://…:2283`.
 
@@ -178,7 +178,7 @@ cd ~/.services/immich
 docker compose ps
 docker compose logs --tail=150 immich-server
 docker compose logs --tail=80 database
-curl -I http://100.112.203.60:2283
+curl -I http://${TAILSCALE_IP}:2283
 df -h / /srv/immich /srv/immich/library
 ```
 
@@ -188,7 +188,7 @@ df -h / /srv/immich /srv/immich/library
 
 **Ran out of disk on the NVMe.** `df -h /` and `sudo du -xh /srv/immich /var/lib/docker --max-depth=2 | sort -h | tail`. The library is the large tree. Do not `docker system prune --volumes` as a first step (that will not free `/srv` anyway).
 
-**Phone cannot connect.** Client must be on the tailnet. Recheck the URL (`http://`, port `2283`, MagicDNS name). From OmniDesk: `tailscale status --self` and `curl -I http://100.112.203.60:2283`. See also the general Tailscale section in [README.md](README.md).
+**Phone cannot connect.** Client must be on the tailnet. Recheck the URL (`http://`, port `2283`, MagicDNS name). From OmniDesk: `tailscale status --self` and `curl -I http://${TAILSCALE_IP}:2283`. See also the general Tailscale section in [README.md](README.md).
 
 **Upload from the phone works, Takeout import fails with "can't use tgz archives".** Extract the `.tgz` files first, as above.
 

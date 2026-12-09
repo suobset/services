@@ -1,6 +1,6 @@
 # Backups: the T7 disk and `omnidesk-backup`
 
-This guide is self-contained. You can follow it by hand without an agent. Commands run **on OmniDesk** unless they say otherwise. Run `sudo` commands as `suobset`.
+This guide is self-contained. You can follow it by hand without an agent. Commands run **on OmniDesk** unless they say otherwise. Run `sudo` commands as `<host-user>`.
 
 ## What gets backed up, and why this way
 
@@ -33,7 +33,7 @@ What is **not** backed up:
 
 | Item | Value |
 |---|---|
-| Backup disk | Samsung PSSD T7, 931.5G, serial `S7MMNZ0L944433Y` (usually `/dev/sda`) |
+| Backup disk | Samsung PSSD T7, 931.5G, serial `${BACKUP_DISK_SERIAL}` (usually `/dev/sda`) |
 | Filesystem | GPT, one partition, **ext4, label `backup`** |
 | Mount point | `/mnt/backup`. Mounted **only while a backup runs**. Not in `/etc/fstab`. |
 | Script | `/usr/local/bin/omnidesk-backup` (source: `scripts/omnidesk-backup` in the services repo) |
@@ -49,7 +49,14 @@ Install or update the script from a checkout of the repo:
 sudo install -m 755 scripts/omnidesk-backup /usr/local/bin/
 ```
 
-The script contains no secrets. It reads `UPLOAD_LOCATION` and `IMMICH_VERSION` from `~/.services/immich/.env`, and the DB user and DB name from the `immich_postgres` container's environment (`POSTGRES_USER`, `POSTGRES_DB`). `pg_dump` runs inside the container, so no password is involved.
+`sudo` does not keep exported variables. Put `IMMICH_COMPOSE_DIR` in `/etc/omnidesk.env` (mode `600`, not in git), or pass it on the command line (`sudo IMMICH_COMPOSE_DIR=... omnidesk-backup`).
+
+```bash
+printf 'IMMICH_COMPOSE_DIR=%s\n' "${HOST_HOME}/.services/immich" | sudo tee /etc/omnidesk.env
+sudo chmod 600 /etc/omnidesk.env
+```
+
+The script contains no secrets. It reads `UPLOAD_LOCATION` and `IMMICH_VERSION` from `$IMMICH_COMPOSE_DIR/.env`, and the DB user and DB name from the `immich_postgres` container's environment (`POSTGRES_USER`, `POSTGRES_DB`). `pg_dump` runs inside the container, so no password is involved.
 
 ## First-time setup of a backup disk
 
@@ -61,7 +68,7 @@ You only do this once per disk. It **erases the disk**.
    lsblk -o NAME,SIZE,MODEL,SERIAL,FSTYPE,LABEL,MOUNTPOINTS
    ```
 
-   The T7 shows `PSSD T7` with serial `S7MMNZ0L944433Y`. Stop if nothing matches. Never touch `nvme0n1`, which is the OS disk.
+   The T7 shows `PSSD T7` with serial `${BACKUP_DISK_SERIAL}`. Stop if nothing matches. Never touch `nvme0n1`, which is the OS disk.
 2. If the desktop auto-mounted it (under `/media/...`), unmount it: `sudo umount /dev/sdX1`.
 3. Wipe, partition, and format it. Replace `sdX` with the letter you just confirmed:
 
@@ -92,7 +99,7 @@ sudo omnidesk-backup
 From another machine on the tailnet (also how a scheduled run calls it):
 
 ```bash
-ssh omnidesk sudo /usr/local/bin/omnidesk-backup
+ssh <omnidesk-host> sudo /usr/local/bin/omnidesk-backup
 echo "exit code: $?"
 ```
 
@@ -172,7 +179,7 @@ About once a month, and before any Immich upgrade or big change:
 3. Compare the counts in the summary with Immich's photo and video totals (Administration › Server Stats). The file counts are larger because they include thumbnails and encoded video. They should only go up from month to month.
 4. Every few months, do "Verify a backup by hand".
 
-There is no cron job on the host. If a scheduler (an agent routine, or cron on another machine) runs `ssh omnidesk sudo /usr/local/bin/omnidesk-backup`, it should report the final line and the exit code.
+There is no cron job on the host. If a scheduler (an agent routine, or cron on another machine) runs `ssh <omnidesk-host> sudo /usr/local/bin/omnidesk-backup`, it should report the final line and the exit code.
 
 
 The official procedure is at https://docs.immich.app/administration/backup-and-restore (sections "Restore from Onboarding" and "Restore via Command Line"). **Restore with the same Immich version** the dump came from. It's in the dump filename and in `immich/config/immich-version.txt`. Pin `IMMICH_VERSION` to it, restore, then upgrade normally if you want a newer version.

@@ -4,10 +4,10 @@ services:
     container_name: wikindx-db
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: CHANGE_ME
+      MYSQL_ROOT_PASSWORD: ${WIKINDX_MYSQL_ROOT_PASSWORD:?set WIKINDX_MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: wikindx
       MYSQL_USER: wikindx
-      MYSQL_PASSWORD: CHANGE_ME
+      MYSQL_PASSWORD: ${WIKINDX_DB_PASSWORD:?set WIKINDX_DB_PASSWORD}
     volumes:
       - wikindx-db:/var/lib/mysql
     healthcheck:
@@ -23,7 +23,7 @@ services:
       WIKINDX_DB_HOST: wikindx-db:3306
       WIKINDX_DB: wikindx
       WIKINDX_DB_USER: wikindx
-      WIKINDX_DB_PASSWORD: CHANGE_ME
+      WIKINDX_DB_PASSWORD: ${WIKINDX_DB_PASSWORD:?set WIKINDX_DB_PASSWORD}
     volumes:
       - ./config.php:/var/www/html/config.php:ro
     depends_on:
@@ -35,12 +35,12 @@ services:
     container_name: wikindx
     restart: unless-stopped
     ports:
-      - "100.112.203.60:8091:8080"
+      - "${TAILSCALE_IP:?set TAILSCALE_IP}:8091:8080"
     environment:
       WIKINDX_DB_HOST: wikindx-db:3306
       WIKINDX_DB: wikindx
       WIKINDX_DB_USER: wikindx
-      WIKINDX_DB_PASSWORD: CHANGE_ME
+      WIKINDX_DB_PASSWORD: ${WIKINDX_DB_PASSWORD:?set WIKINDX_DB_PASSWORD}
       WIKINDX_FPM_URL: wikindx-fpm:9000
     depends_on:
       - wikindx-fpm
