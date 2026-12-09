@@ -8,7 +8,7 @@ File sync. Three containers: `nextcloud` (Apache), `nextcloud-db` (MariaDB 11), 
 - **Images:** `nextcloud:apache`, `mariadb:11`, `redis:alpine`
 - **Data:** volumes `nextcloud_nextcloud-data` (`/var/www/html`) and `nextcloud_nextcloud-db`
 
-The live `NEXTCLOUD_TRUSTED_DOMAINS` includes `${TAILSCALE_IP}:8092`, `<omnidesk-host>`, and `<omnidesk-host>:8092`. The git compose is slightly older (`<omnidesk-host> <omnidesk-host>:8092` only). If you visit via MagicDNS and Nextcloud rejects the host, add `${TAILSCALE_DNS_NAME}:8092` in **Administration → Security** (or `config.php` trusted_domains) — do not paste live `config.php` into git.
+`NEXTCLOUD_TRUSTED_DOMAINS` comes from the environment (see `.env.example`). Include every host:port you actually type, for example `${TAILSCALE_IP}:8092`, `<omnidesk-host>`, `<omnidesk-host>:8092`, and `${TAILSCALE_DNS_NAME}:8092`. If Nextcloud rejects the host, add that exact value in **Administration → Security** (or `config.php` trusted_domains) — do not paste live `config.php` into git.
 
 `NEXTCLOUD_ADMIN_PASSWORD` in compose applies to a **first** install only. It will not reset an existing admin.
 
@@ -54,4 +54,4 @@ docker inspect nextcloud-db --format '{{.State.Health.Status}}'
 
 **Redis.** `docker exec nextcloud-redis redis-cli ping` should print `PONG`. Nextcloud will run without it but will be slower and may complain in the admin overview.
 
-**After `docker compose down -v`.** Both the files and the database are gone. Restore the tarball and the SQL dump; do not start from the git compose's `CHANGE_ME` passwords unless you are building a new instance.
+**After `docker compose down -v`.** Both the files and the database are gone. Restore the tarball and the SQL dump; do not start from the empty passwords in `.env.example` unless you are building a new instance.

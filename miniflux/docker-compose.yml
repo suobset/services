@@ -5,7 +5,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: miniflux
-      POSTGRES_PASSWORD: CHANGE_ME
+      POSTGRES_PASSWORD: ${MINIFLUX_DB_PASSWORD:?set MINIFLUX_DB_PASSWORD}
       POSTGRES_DB: miniflux
     volumes:
       - miniflux-db:/var/lib/postgresql/data
@@ -19,13 +19,13 @@ services:
     container_name: miniflux
     restart: unless-stopped
     ports:
-      - "${TAILSCALE_IP}:8090:8080"
+      - "${TAILSCALE_IP:?set TAILSCALE_IP}:8090:8080"
     environment:
-      DATABASE_URL: postgres://miniflux:CHANGE_ME@miniflux-db/miniflux?sslmode=disable
+      DATABASE_URL: postgres://miniflux:${MINIFLUX_DB_PASSWORD:?set MINIFLUX_DB_PASSWORD}@miniflux-db/miniflux?sslmode=disable
       RUN_MIGRATIONS: "1"
       CREATE_ADMIN: "1"
-      ADMIN_USERNAME: admin
-      ADMIN_PASSWORD: CHANGE_ME
+      ADMIN_USERNAME: ${MINIFLUX_ADMIN_USER:?set MINIFLUX_ADMIN_USER}
+      ADMIN_PASSWORD: ${MINIFLUX_ADMIN_PASSWORD:?set MINIFLUX_ADMIN_PASSWORD}
     depends_on:
       miniflux-db:
         condition: service_healthy

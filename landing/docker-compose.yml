@@ -4,6 +4,6 @@ services:
     container_name: landing
     restart: unless-stopped
     ports:
-      - "${TAILSCALE_IP}:8000:80"
+      - "${TAILSCALE_IP:?set TAILSCALE_IP}:8000:80"
     volumes:
       - ./:/usr/share/nginx/html:ro

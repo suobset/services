@@ -15,9 +15,9 @@ Meta-search on port 8888, with a custom plugin that removes AI-generated content
 
 ```bash
 mkdir -p ~/.searxng
-cp config/settings.example.yml ~/.searxng/settings.yml   # then replace CHANGE_ME
+cp config/settings.example.yml ~/.searxng/settings.yml   # then set secret_key
 cp config/ai-blocklist.yml ~/.searxng/
-# point the /etc/searxng volume in docker-compose.yml at ~/.searxng
+# set SEARXNG_CONFIG_DIR to this directory (see ../.env.example)
 docker compose up -d
 ```
 

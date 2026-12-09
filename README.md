@@ -1,8 +1,8 @@
 # services
 
-Docker Compose files and ops docs for self-hosted services running on `<omnidesk-host>` (HP OmniDesk, Ubuntu), reachable over [Tailscale](https://tailscale.com).
+Docker Compose files and ops docs for self-hosted services running on `<omnidesk-host>`, reachable over [Tailscale](https://tailscale.com).
 
-All credentials are scrubbed. Replace `CHANGE_ME` before use. Never commit `.env`, `config.php`, `settings.yml`, or `user-mapping.xml`.
+All credentials are scrubbed. Copy [`.env.example`](.env.example) to `.env` and set every empty value before use. Never commit `.env`, `config.php`, `settings.yml`, or `user-mapping.xml`.
 
 Published ports are bound to OmniDesk's Tailscale IPv4 (`${TAILSCALE_IP}`) so they are not reachable on LAN or public interfaces. Binding to that IPv4 address also means no IPv6 exposure for these services.
 
@@ -33,7 +33,9 @@ On the host, the live stacks are in `~/.services/` (this is **not** a git checko
 ## Usage
 
 ```bash
-cd ~/.services/<service>    # or the matching directory in this repo, after copying secrets
+cp .env.example .env        # fill in real values; never commit .env
+set -a && . ./.env && set +a
+cd ~/.services/<service>    # or the matching directory in this repo
 docker compose up -d
 ```
 
@@ -65,9 +67,9 @@ OmniDesk also has a narrow UFW rule so the Guacamole container can reach GNOME R
 
 ## Notes
 
-- SearXNG config (`settings.yml`) lives separately at `~/.searxng/` on the host — mount it at `/etc/searxng` in the container. See [`searxng/README.md`](searxng/README.md) for the AI content filter plugin and example config.
+- SearXNG config (`settings.yml`) lives separately at `~/.searxng/` on the host — set `SEARXNG_CONFIG_DIR` so compose mounts it at `/etc/searxng`. See [`searxng/README.md`](searxng/README.md) for the AI content filter plugin and example config.
 - WIKINDX requires a `config.php` mounted into the fpm container — not included here.
 - Guacamole requires `desktop/guacamole/user-mapping.xml` on the host — not included here.
-- Immich requires `immich/.env` on the host — copy [`immich/.env.example`](immich/.env.example) and replace `CHANGE_ME`.
+- Immich requires `immich/.env` on the host — copy [`immich/.env.example`](immich/.env.example) and set `DB_PASSWORD` and `TAILSCALE_IP`.
 - Forgejo runs its first-time setup wizard on first visit.
 - All services are internal-only; published ports bind to the tailnet IPv4 only, and are not exposed to the public internet or LAN. Services are intentionally plain HTTP over the tailnet, with no `tailscale serve` or HTTPS (decision 29 Nov 2026). Tailscale's WireGuard tunnel already encrypts the traffic.

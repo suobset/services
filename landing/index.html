@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><omnidesk-host></title>
+  <title>${HOSTNAME}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -69,7 +69,8 @@
   </style>
 </head>
 <body>
-  <h1><omnidesk-host></h1>
+  <!-- Substitute ${TAILSCALE_IP} and ${HOSTNAME} before serving. See .env.example. -->
+  <h1>${HOSTNAME}</h1>
   <div class="grid">
     <a class="card" href="http://${TAILSCALE_IP}:8888">
       <span class="card-name">SearXNG</span>

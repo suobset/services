@@ -4,9 +4,9 @@ services:
     container_name: searxng
     restart: unless-stopped
     ports:
-      - "${TAILSCALE_IP}:8888:8080"
+      - "${TAILSCALE_IP:?set TAILSCALE_IP}:8888:8080"
     environment:
-      SEARXNG_BASE_URL: "http://localhost:8888/"
+      SEARXNG_BASE_URL: "${SEARXNG_BASE_URL:-http://localhost:8888/}"
     volumes:
-      - ${SEARXNG_CONFIG_DIR}:/etc/searxng
+      - "${SEARXNG_CONFIG_DIR:?set SEARXNG_CONFIG_DIR}:/etc/searxng"
       - ./plugins/ai_filter.py:/usr/local/searxng/searx/plugins/ai_filter.py:ro
