@@ -4,7 +4,7 @@
 use_default_settings: true
 
 server:
-  secret_key: "CHANGE_ME"
+  secret_key: "<searxng-secret-key>"
   image_proxy: true
 
 # A user "plugins:" block replaces the default list, so the defaults are repeated here.

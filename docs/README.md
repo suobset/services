@@ -96,7 +96,7 @@ docker exec -t <db-container> mariadb-dump -u <user> -p <db> | gzip > /path/to/<
 sudo tar -C /var/lib/docker/volumes -czf /path/to/<volume>-$(date +%F).tar.gz <volume-name>
 
 # Bind-mounted trees
-sudo tar -czf /path/to/searxng-config-$(date +%F).tar.gz -C ${HOST_HOME} .searxng
+sudo tar -czf /path/to/searxng-config-$(date +%F).tar.gz -C "${HOST_HOME}" .searxng
 ```
 
 Immich also writes its own daily database dumps under `/srv/immich/library/backups`, and `omnidesk-backup` copies those too.
@@ -165,7 +165,7 @@ A container in `Restarting` or unhealthy: `docker logs --tail=200 <name>` and `c
 df -h /
 docker system df
 sudo du -xh /var/lib/docker 2>/dev/null | sort -h | tail
-sudo du -xh /srv ${HOST_HOME} --max-depth=2 2>/dev/null | sort -h | tail
+sudo du -xh /srv "${HOST_HOME}" --max-depth=2 2>/dev/null | sort -h | tail
 ```
 
 Do **not** run `docker system prune -a --volumes` unless you know you are only deleting unused images. Immich photos live under `/srv/immich`, not in a Docker volume (except the ML model cache).
@@ -182,7 +182,7 @@ The internal NVMe is the `/` filesystem (`/dev/nvme0n1p2`, label `${ROOT_FS_LABE
 
 ### I broke a compose file
 
-Each stack directory on the host still has a `docker-compose.yml.bak-2026-11-28` from the tailnet-bind change (Immich has `docker-compose.yml.orig-v3.4.2`). The repo has the scrubbed versions. Diff before copying anything back, and never copy a scrubbed `CHANGE_ME` file over a live secret-bearing compose.
+Each stack directory on the host still has a `docker-compose.yml.bak-2026-11-28` from the tailnet-bind change (Immich has `docker-compose.yml.orig-v3.4.2`). The repo has the scrubbed versions. Diff before copying anything back, and never copy a scrubbed placeholder file over a live secret-bearing compose.
 
 ## Security rules that stay in effect
 

@@ -49,7 +49,14 @@ Install or update the script from a checkout of the repo:
 sudo install -m 755 scripts/omnidesk-backup /usr/local/bin/
 ```
 
-The script contains no secrets. It reads `UPLOAD_LOCATION` and `IMMICH_VERSION` from `~/.services/immich/.env`, and the DB user and DB name from the `immich_postgres` container's environment (`POSTGRES_USER`, `POSTGRES_DB`). `pg_dump` runs inside the container, so no password is involved.
+`sudo` does not keep exported variables. Put `IMMICH_COMPOSE_DIR` in `/etc/omnidesk.env` (mode `600`, not in git), or pass it on the command line (`sudo IMMICH_COMPOSE_DIR=... omnidesk-backup`).
+
+```bash
+printf 'IMMICH_COMPOSE_DIR=%s\n' "${HOST_HOME}/.services/immich" | sudo tee /etc/omnidesk.env
+sudo chmod 600 /etc/omnidesk.env
+```
+
+The script contains no secrets. It reads `UPLOAD_LOCATION` and `IMMICH_VERSION` from `$IMMICH_COMPOSE_DIR/.env`, and the DB user and DB name from the `immich_postgres` container's environment (`POSTGRES_USER`, `POSTGRES_DB`). `pg_dump` runs inside the container, so no password is involved.
 
 ## First-time setup of a backup disk
 

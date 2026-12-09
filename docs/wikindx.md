@@ -40,4 +40,4 @@ ls -l ~/.services/wikindx/config.php
 
 **Database healthcheck failing.** `docker compose logs --tail=100 wikindx-db`. fpm depends on a healthy DB; nginx depends on fpm.
 
-**Login / install loop after a compose swap.** The git compose uses `CHANGE_ME`. Restore the live compose (passwords must match `config.php` and the existing MariaDB volume).
+**Login / install loop after a compose swap.** The git compose reads `WIKINDX_DB_PASSWORD` and `WIKINDX_MYSQL_ROOT_PASSWORD` from the environment. Restore the live `.env` (passwords must match `config.php` and the existing MariaDB volume).

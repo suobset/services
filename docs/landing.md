@@ -9,7 +9,11 @@ Static dashboard for the other services. nginx serves `index.html` from the comp
 - **Data:** bind mount `~/.services/landing` → `/usr/share/nginx/html` (read-only in the container)
 - **Source in git:** `landing/index.html`, `landing/docker-compose.yml`
 
-The live page lists SearXNG, Miniflux, Wikindx, Uptime Kuma, Nextcloud, Forgejo, Desktop, and Immich, using the tailnet IPv4 in each card (same style as the other entries).
+The live page lists SearXNG, Miniflux, Wikindx, Uptime Kuma, Nextcloud, Forgejo, Desktop, and Immich. `landing/index.html` contains `${TAILSCALE_IP}` and `${HOSTNAME}`. Substitute them in the copy nginx serves:
+
+```bash
+envsubst '${TAILSCALE_IP} ${HOSTNAME}' < index.html > ~/.services/landing/index.html
+```
 
 ## Start / stop / update / logs
 

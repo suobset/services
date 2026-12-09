@@ -31,14 +31,14 @@ The container runs as uid 977. If it cannot read config: `sudo chown -R 977:977 
 ## Backup
 
 ```bash
-sudo tar -czf "$HOME/searxng-config-$(date +%F).tar.gz" -C ${HOST_HOME} .searxng
+sudo tar -czf "$HOME/searxng-config-$(date +%F).tar.gz" -C "${HOST_HOME}" .searxng
 # Also keep a copy of ~/.services/searxng/plugins/ai_filter.py (it is in git).
 ```
 
 ## Troubleshooting
 
-**Blank page or 500 after an update.** `docker compose logs --tail=200 searxng`. Usually a settings typo or a plugin API change. Restore `settings.yml` from a known-good copy (there is an example at `searxng/config/settings.example.yml` in the repo — it has `CHANGE_ME` for `secret_key`; do not overwrite the live secret blindly).
+**Blank page or 500 after an update.** `docker compose logs --tail=200 searxng`. Usually a settings typo or a plugin API change. Restore `settings.yml` from a known-good copy (there is an example at `searxng/config/settings.example.yml` in the repo — it has `<searxng-secret-key>` for `secret_key`; do not overwrite the live secret blindly).
 
 **No results, or the AI filter is too aggressive.** Searching for AI-related terms disables the filter for that query. You can also turn it off under Preferences → General → "AI content filter". Unlabelled AI images on general sites are not caught; see the plugin README.
 
-**`SEARXNG_BASE_URL` is `http://localhost:8888/`.** That is what the live compose uses. If asset URLs or the search form break when you visit via MagicDNS, change it to `http://${TAILSCALE_DNS_NAME}:8888/` in the live compose and `docker compose up -d`. Leave the published port bound to the tailnet IP.
+**`SEARXNG_BASE_URL` defaults to `http://localhost:8888/`.** If asset URLs or the search form break when you visit via MagicDNS, set `SEARXNG_BASE_URL=http://${TAILSCALE_DNS_NAME}:8888/` and `docker compose up -d`. Leave the published port bound to the tailnet IP.

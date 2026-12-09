@@ -66,7 +66,7 @@ Upgrade procedure:
 
 1. Read the release notes for the target tag: https://github.com/immich-app/immich/releases
 2. Backup first (library + a fresh DB dump — see below).
-3. Download the official `docker-compose.yml` for that tag and diff it against the live file. Postgres and Redis image **digests** often change; update those lines, but **keep** the tailnet bind `'${TAILSCALE_IP}:2283:2283'`.
+3. Download the official `docker-compose.yml` for that tag and diff it against the live file. Postgres and Redis image **digests** often change; update those lines, but **keep** the tailnet bind `'${TAILSCALE_IP:?set TAILSCALE_IP}:2283:2283'`.
 4. Set `IMMICH_VERSION` in `~/.services/immich/.env` to the new tag (for example `v3.5.0`). Do not switch it to `release` unless you intend to float.
 5. Apply:
 

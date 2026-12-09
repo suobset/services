@@ -32,6 +32,7 @@
 #      /mnt/backup/immich/last-run.txt + /var/log/omnidesk-backup.log, unmount.
 #
 # Non-interactive: safe for `ssh <omnidesk-host> sudo /usr/local/bin/omnidesk-backup`.
+# IMMICH_COMPOSE_DIR must be set, or listed in /etc/omnidesk.env (mode 600, not in git).
 # Exit code 0 = OK; non-zero = failed. The last line printed is always a single
 # summary line starting with "OMNIDESK-BACKUP OK" or "OMNIDESK-BACKUP FAILED".
 # Never prints or copies secrets (.env stays on the host).
@@ -40,8 +41,8 @@ set -Eeuo pipefail
 LABEL=backup
 MNT=/mnt/backup
 LOG=/var/log/omnidesk-backup.log
-COMPOSE_DIR=${IMMICH_COMPOSE_DIR}
-ENV_FILE="$COMPOSE_DIR/.env"
+COMPOSE_DIR=""
+ENV_FILE=""
 DST="$MNT/immich"
 KEEP_DUMPS=12
 STOPPED=0
@@ -77,6 +78,13 @@ trap 'exit 130' INT TERM
 exec 9>/run/omnidesk-backup.lock
 flock -n 9 || { echo "OMNIDESK-BACKUP FAILED: another run is in progress"; trap - EXIT; exit 1; }
 touch "$LOG"; chmod 640 "$LOG"
+if [[ -z "${IMMICH_COMPOSE_DIR:-}" && -r /etc/omnidesk.env ]]; then
+  IMMICH_COMPOSE_DIR=$(awk -F= '$1=="IMMICH_COMPOSE_DIR" {sub(/^[^=]*=/,""); gsub(/["\047\r]/,""); print; exit}' /etc/omnidesk.env)
+fi
+COMPOSE_DIR="${IMMICH_COMPOSE_DIR:-}"
+ENV_FILE="$COMPOSE_DIR/.env"
+[[ -n "$COMPOSE_DIR" ]] || die "set IMMICH_COMPOSE_DIR to the Immich compose directory"
+[[ -f "$ENV_FILE" ]] || die "no .env at $ENV_FILE"
 log "=== omnidesk-backup start ==="
 
 SRC=$(envval UPLOAD_LOCATION); SRC=${SRC%/}
